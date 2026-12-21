@@ -1,0 +1,2315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><!-- hace que se vea bien en celular -->
+<title>Búho | Impresiones 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+
+<!-- NUEVO EDITOR 2D BUHO -->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Lobster&family=Montserrat:wght@400;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;700&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <button
+    id="btnMenu"
+    class="menu-hamburguesa"
+    onclick="toggleMenu()"
+    aria-label="Abrir menú"
+    aria-expanded="false"
+    aria-controls="navPrincipal"
+  >
+    <svg viewBox="0 0 24 24" width="27" height="27"
+      fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round">
+      <path d="M3 6h18"/>
+      <path d="M3 12h18"/>
+      <path d="M3 18h18"/>
+    </svg>
+  </button>
+
+  <nav id="navPrincipal">
+    <a href="#inicio" data-r="inicio">Inicio</a>
+
+    <div class="menu-categorias">
+      <a href="#">Categorías</a>
+      <div id="menuCategorias" class="submenu"></div>
+    </div>
+
+    <a href="#productos" data-r="productos">
+      Todos los productos
+    </a>
+  </nav>
+
+  <span class="logo">
+    <img id="logoMarca" src="" alt="Logo de la marca"
+      style="display:none;">
+    <span id="nombreMarca">Búho 3D</span>
+  </span>
+
+  <button id="btnCarrito" onclick="abrir(true)"
+    aria-label="Abrir carrito">
+    <svg viewBox="0 0 24 24" width="25" height="25"
+      fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="9" cy="21" r="1"/>
+      <circle cx="20" cy="21" r="1"/>
+      <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+    </svg>
+    <span id="cuenta"></span>
+  </button>
+</header>
+
+
+<main id="app"></main>
+
+<!-- Carrito (panel lateral) -->
+<div id="velo" onclick="abrir(false)"></div>
+<aside id="panel" aria-label="Carrito">
+  <div class="fila"><h3 style="margin:0">Mi pedido</h3><button class="x" onclick="abrir(false)" aria-label="Cerrar">✕</button></div>
+  <div id="lista"></div>
+  <div id="totales"></div>
+  
+<h4>Datos del cliente</h4>
+<input type="text" id="nombre" placeholder="Nombre y apellido" autocomplete="name">
+<input type="tel" id="telefono" placeholder="Teléfono (con código de área)" autocomplete="tel" required>
+
+<h4>Datos de entrega</h4>
+<select id="barrio"></select>
+<input type="text" id="dir" placeholder="Ingresá tu dirección" autocomplete="street-address">
+<select id="dia"></select>
+<p id="entrega"></p>
+
+<h4>Comprobante de pago</h4>
+<p class="nota">Adjuntá una captura o PDF de tu transferencia.</p>
+<input type="file" id="comprobante" accept="image/*,.pdf" required>
+
+<p id="error" class="err"></p>
+<button class="btn" onclick="enviar()">Continuar con el pedido</button>
+<p class="nota">Completá tus datos para registrar el pedido y coordinar su entrega.</p>
+<p id="ok" class="ok"></p>
+
+</aside>
+<div id="toast"></div>
+
+<script>
+/* ===== 2. CONFIGURACIÓN (lo que más vas a cambiar) ===== */
+const URL_DATOS = 'https://script.google.com/macros/s/AKfycbx1s0SXkggQfb4kz-hkcA5hdwvtkmnzShyj_LZCsBoY4XIYFp8R6wJF88dohem1i5g/exec';   // Pegá acá la dirección de tu Apps Script. Si queda vacío, el sitio usa los datos de este archivo.
+const CONFIG = {
+  whatsapp: '5490000000000',      // TU número: 54 + 9 + código de área sin 0 + número sin 15
+  carruselSegundos: 5,            // cada cuántos segundos pasa solo el carrusel
+  diasHabilesMin: 3,              // fabricación: mínimo de días hábiles
+  diasHabilesMax: 5,              // fabricación: máximo de días hábiles
+  diasEntrega: [1, 3, 5],         // días en que entregás: 1 lunes, 3 miércoles, 5 viernes
+  feriados: ['2026-12-25', '2027-01-01'], // formato AAAA-MM-DD; sumá los que falten
+  maxSlider: 150,                 // hasta cuántas unidades llega el deslizador
+  // Descuentos por cantidad (se aplican si el producto tiene descuentos:true).
+  // Etapa siguiente: estos valores se leerán de tu planilla.
+  tramos: [{desde:25,pct:15},{desde:50,pct:25},{desde:100,pct:30},{desde:150,pct:35}],
+  // Barrios dentro de Circunvalación. Reemplazá por tu lista real.
+  barrios: ['Centro','Nueva Córdoba','Güemes','Alberdi','General Paz','Alta Córdoba','San Vicente','Observatorio','Pueyrredón','Cofico'],
+  colores: [
+    {n:'Celeste',c:'#93bfff'},{n:'Azul',c:'#4a90ff'},{n:'Violeta',c:'#9b1fe0'},{n:'Rosa',c:'#ff7fe0'},
+    {n:'Amarillo',c:'#ffe14a'},{n:'Mostaza',c:'#ffc53d'},{n:'Verde',c:'#5ce0a0'},{n:'Marrón',c:'#8b4a24'},
+    {n:'Negro',c:'#000000'},{n:'Blanco',c:'#ffffff'},{n:'Gris',c:'#666666'},{n:'Naranja',c:'#ff7a21'},{n:'Rojo',c:'#f44444'}
+  ]
+};
+
+/* ===== 3. CATÁLOGO =====
+   Para sumar un producto: copiá un bloque y completalo.
+   tipo: 'full' (imagen+texto+color+cantidad) | 'estandar' (solo cantidad)
+         | 'semi' (color+cantidad) | 'asesoria' (se cierra por WhatsApp)
+   descuentos: true aplica los tramos de arriba. minimo: pedido mínimo.
+   maximo: pedido máximo. tramos: descuentos propios del producto.
+   colores: true muestra los colores. opcion: otra variante (ej. tamaños).
+   foto: link a la foto (si está vacío se ve un cuadro de color). */
+let CATEGORIAS = [
+  {t:'Llaveros Funcionales', s:'Llaveros personalizados que se van a usar siempre', a:'#6d28d9', b:'#c08457', foto:''},
+  {t:'Souvenirs Temáticos', s:'Diseños a medida para tu evento', a:'#0ea5e9', b:'#5ce0a0', foto:''},
+  {t:'Juegos y Juguetes', s:'Juegos de mesa compactos para viajes', a:'#c62a0b', b:'#1a1a1a', foto:''}
+];
+// Descuentos de ejemplo para juegos y accesorios (de 1 a 10 unidades). Cambialos cuando quieras.
+const TR_SETUP = [{desde:3,pct:5},{desde:5,pct:10},{desde:10,pct:15}];
+let PRODUCTOS = [
+  {id:'llavero-soporte', nombre:'Llavero | Soporte de celular con imagen', precio:2200, tipo:'full', descuentos:true, minimo:10, colores:true, foto:''},
+  {id:'llavero-relieve', nombre:'Llavero temático en relieve', precio:2200, tipo:'asesoria', descuentos:true, minimo:10, requisitos:'Colores sólidos y línea limpia, para que el diseño se pueda fabricar.', foto:''},
+  {id:'hive', nombre:'HIVE | Juego de Mesa', precio:30000, tipo:'estandar', descuentos:true, maximo:10, tramos:TR_SETUP, foto:''},
+  {id:'soporte-auricular', nombre:'Soporte de auricular | Accesorio SetUp', precio:10000, tipo:'semi', descuentos:true, maximo:10, tramos:TR_SETUP, colores:true, foto:''},
+  {id:'souvenir', nombre:'Souvenir personalizado', precio:0, tipo:'asesoria', requisitos:'Contanos qué evento es y cuántas unidades necesitás.', foto:''},
+  {id:'soporte-celular', nombre:'Soporte de celular | Accesorio SetUp', precio:5000, tipo:'semi', descuentos:true, maximo:10, tramos:TR_SETUP, colores:true, foto:''},
+  {id:'llavero-bandera', nombre:'Llavero bandera argentina', precio:2200, tipo:'asesoria', descuentos:true, minimo:10, requisitos:'Pasanos el nombre o texto que querés en el llavero.', foto:''},
+  {id:'soporte-logo', nombre:'Soporte de celular con logo', precio:2500, tipo:'asesoria', requisitos:'Enviá tu logo en colores sólidos y línea limpia.', foto:''},
+  {id:'tetris', nombre:'Tetris Balance | Juego de Mesa', precio:30000, tipo:'estandar', descuentos:true, maximo:10, tramos:TR_SETUP, foto:''},
+  {id:'silueta', nombre:'Silueta de auto | Deco', precio:8000, tipo:'estandar', opcion:{titulo:'Tamaño', valores:['50 cm','75 cm','100 cm','125 cm']}, foto:''} // cuando los tamaños tengan precios distintos, avisame
+];
+
+/* ===== 4. UTILIDADES ===== */
+const $ = s => document.querySelector(s);
+const peso = n => '$' + Math.round(n).toLocaleString('es-AR');
+const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const prod = id => PRODUCTOS.find(p => p.id === id);
+const tr = p => p.tramos || CONFIG.tramos;   // tramos propios o los generales
+const pctPara = (p, cant) => p.descuentos ? tr(p).filter(t => cant >= t.desde).reduce((m, t) => t.pct, 0) : 0;
+const unitario = (p, cant) => p.precio * (1 - pctPara(p, cant) / 100);
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const esHabil = d => d.getDay() > 0 && d.getDay() < 6 && !CONFIG.feriados.includes(iso(d));
+const fechaTxt = d => d.toLocaleDateString('es-AR', {weekday:'long', day:'numeric', month:'long'});
+function sumarHabiles(n){ const d = new Date(); while(n > 0){ d.setDate(d.getDate()+1); if(esHabil(d)) n--; } return d; }
+function proxEntrega(d){ while(!CONFIG.diasEntrega.includes(d.getDay()) || CONFIG.feriados.includes(iso(d))) d.setDate(d.getDate()+1); return d; }
+// Entrega estimada: suma los días hábiles de fabricación y lo pasa al próximo día de entrega
+function textoEntrega(){
+  const a = proxEntrega(sumarHabiles(CONFIG.diasHabilesMin)), b = proxEntrega(sumarHabiles(CONFIG.diasHabilesMax));
+  return iso(a) === iso(b) ? 'el ' + fechaTxt(a) : 'entre el ' + fechaTxt(a) + ' y el ' + fechaTxt(b);
+}
+function toast(m){ const t = $('#toast'); t.textContent = m; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 1800); }
+const fotoHtml = (p, galeria = false) => {
+  const fotos = p.fotos && p.fotos.length ? p.fotos : (p.foto ? [p.foto] : []);
+
+  if (!galeria || fotos.length <= 1) {
+    return '<div class="foto">' +
+      (fotos.length
+        ? '<img src="' + fotos[0] + '" alt="' + p.nombre + '" onerror="this.replaceWith(\'🦉\')">'
+        : '🦉') +
+      '</div>';
+  }
+
+  return '<div class="galeria-producto" data-indice="0">' +
+    '<div class="galeria-principal">' +
+      '<button type="button" class="galeria-flecha anterior" onclick="cambiarFotoProducto(this,-1)" aria-label="Foto anterior">‹</button>' +
+      '<img src="' + fotos[0] + '" alt="' + p.nombre + '" onerror="this.replaceWith(\'🦉\')">' +
+      '<button type="button" class="galeria-flecha siguiente" onclick="cambiarFotoProducto(this,1)" aria-label="Foto siguiente">›</button>' +
+    '</div>' +
+    '<div class="galeria-miniaturas">' +
+      fotos.map((url, i) =>
+        '<button type="button" class="galeria-miniatura' + (i === 0 ? ' activa' : '') + '" onclick="seleccionarFotoProducto(this,' + i + ')" aria-label="Ver foto ' + (i + 1) + '">' +
+          '<img src="' + url + '" alt="Miniatura ' + (i + 1) + '">' +
+        '</button>'
+      ).join('') +
+    '</div>' +
+  '</div>';
+};
+/* ===== 5. PÁGINAS ===== */
+// Inicio y Productos son una sola página larga (carrusel + catálogo). "Productos" baja hasta el catálogo.
+// Al entrar a un producto se guarda cuánto habías bajado, y al volver te deja justo ahí.
+let vistaAct = '', vistaHash = 'inicio', scrollLista = 0, hashLista = 'inicio';
+function ruta(){
+  const h = location.hash.slice(1) || 'inicio';
+  const esProd = h.startsWith('producto-');
+  const esCategoria = h.startsWith('categoria-');
+  const categoria = esCategoria
+    ? decodeURIComponent(h.slice(10))
+    : '';
+
+  clearInterval(window.tc);
+
+  if(esProd){
+    if(vistaAct === 'lista'){
+      scrollLista = window.scrollY;
+      hashLista = vistaHash;
+    }
+    vistaProducto(h.slice(9));
+    vistaAct = 'producto';
+    window.scrollTo(0, 0);
+
+  } else {
+    const vuelve = vistaAct === 'producto' && h === hashLista;
+
+    $('#app').innerHTML =
+      carrusel() +
+      '<h1 id="catalogo">' +
+      (esCategoria ? categoria : 'Productos') +
+      '</h1>' +
+      (esCategoria ? '<a href="#productos">Ver todos los productos</a>' : '') +
+      grilla(categoria);
+
+    iniciarCarrusel();
+
+    vistaAct = 'lista';
+    vistaHash = h;
+
+    window.scrollTo(0, vuelve ? scrollLista : 0);
+
+    if(!vuelve && (h === 'productos' || esCategoria)){
+      $('#catalogo').scrollIntoView();
+    }
+  }
+
+  document.querySelectorAll('header nav a').forEach(a =>
+    a.classList.toggle('act', a.dataset.r === h)
+  );
+}  
+
+function grilla(categoria = ''){
+  const lista = categoria
+    ? PRODUCTOS.filter(p => p.categoria === categoria)
+    : PRODUCTOS;
+
+  return '<div class="grilla">' + lista.map(p => {
+    const etq = p.tipo === 'asesoria' ? 'Diseño por WhatsApp' : p.tipo === 'full' ? 'Personalizá' : '';
+
+    return '<a class="tarjeta" href="#producto-' + p.id + '">' + fotoHtml(p) + '<b>' + p.nombre + '</b>' +
+      '<span class="precio">' + (p.precio ? peso(p.precio) : 'Cotización') + '</span>' +
+      (etq ? '<div class="etq">' + etq + '</div>' : '') +
+      (p.descuentos ? '<div class="etq">' + (p.minimo > 1 ? 'Mínimo ' + p.minimo + ' u. Descuentos por cantidad' : 'Descuentos por cantidad') + '</div>' : '') + '</a>';
+  }).join('') + '</div>';
+}
+/* Carrusel infinito: se agrega una copia de la última diapositiva al principio y una copia de la primera al final.
+   Cuando el movimiento termina sobre una copia, el carrusel salta (sin que se note) a la diapositiva real.
+   Así 1-2-3-1-2-3... y también 3-2-1-3-2-1..., tanto solo como deslizando con el dedo. */
+
+
+function carrusel(){
+  const sl = CATEGORIAS.map(c => {
+    const imagen = c.foto
+      ? "background-image:linear-gradient(#0003,#0007),url('" + c.foto + "');background-size:cover;background-position:center;"
+      : '';
+
+    return '<div class="slide" onclick="filtrarCategoria(\''+c.t+'\')" style="--a:'+c.a+';--b:'+c.b+';'+imagen+';cursor:pointer">'+
+      '<h2>'+c.t+'</h2><p>'+c.s+'</p></div>';
+  });
+
+  return '<div class="carrusel">' +
+    '<button class="flecha izq" onclick="moverCarrusel(-1)" aria-label="Anterior">&#10094;</button>' +
+    '<div class="pistas">' +
+    [sl[sl.length-1], ...sl, sl[0]].join('') +
+    '</div>' +
+    '<button class="flecha der" onclick="moverCarrusel(1)" aria-label="Siguiente">&#10095;</button>' +
+    '</div>';
+}
+function moverCarrusel(direccion) {
+  const pistas = document.querySelector('.pistas');
+  if (!pistas) return;
+
+  const ancho = pistas.clientWidth;
+  pistas.scrollBy({
+    left: direccion * ancho,
+    behavior: 'smooth'
+  });
+}
+
+function filtrarCategoria(categoria){
+  location.hash = 'categoria-' + encodeURIComponent(categoria);
+}
+
+function actualizarMenuCategorias() {
+    const menu = document.getElementById('menuCategorias');
+  if (!menu) return;
+
+  menu.innerHTML = '';
+
+  const categorias = (CATEGORIAS || [])
+    .map(c => c.t)
+    .filter(t => t && t.trim() !== '');
+
+  categorias.forEach(titulo => {
+    const enlace = document.createElement('a');
+    enlace.href = '#';
+    enlace.textContent = titulo;
+
+    enlace.onclick = function(e) {
+      e.preventDefault();
+      filtrarCategoria(titulo);
+    };
+
+    menu.appendChild(enlace);
+  });
+}
+
+function mover(d){   // d = 1 avanza, d = -1 retrocede
+  const p = $('.pistas'); if(!p) return;
+  p.scrollTo({left: p.scrollLeft + d * p.clientWidth, behavior:'smooth'});
+}
+function iniciarCarrusel(){
+  const p = $('.pistas'); let pausa = false, t;
+  p.scrollLeft = p.clientWidth;   // empieza en la primera diapositiva real (la 0 es una copia)
+  p.addEventListener('scroll', () => {   // cuando se frena, si quedó sobre una copia salta a la real
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const n = p.children.length, w = p.clientWidth, i = Math.round(p.scrollLeft / w);
+      if(i === 0) p.scrollLeft = w * (n - 2);
+      else if(i === n - 1) p.scrollLeft = w;
+    }, 90);
+  });
+  ['touchstart','mouseenter'].forEach(e => p.addEventListener(e, () => pausa = true));   // pausa mientras lo tocan
+  ['touchend','mouseleave'].forEach(e => p.addEventListener(e, () => pausa = false));
+  window.tc = setInterval(() => { if(!pausa) mover(1); }, CONFIG.carruselSegundos * 1000);
+}
+
+/* Ficha de producto: cada tipo muestra lo que le corresponde */
+let P, est;
+let ED = {objs: [], sel: -1};   // estado del editor: objetos (imagen y textos) y cuál está elegido
+
+function vistaProducto(id, personalizar = false){
+  P = prod(id);
+  if(!P){ location.hash = 'productos'; return; }
+
+  est = {
+    cant: P.minimo || 1,
+    color: P.colores ? CONFIG.colores[0].n : '',
+    opcion: P.opcion ? P.opcion.valores[0] : ''
+  };
+
+  const ases = P.tipo === 'asesoria';
+  const esFull = P.tipo === 'full';
+  const conCant = !ases || P.descuentos;
+
+  // PRIMERA PANTALLA: PRESENTACIÓN DEL PRODUCTO
+  if(esFull && !personalizar){
+    let h =
+      '<a class="volver" href="#' + hashLista + '">← Productos</a>' +
+      '<h1>' + P.nombre + '</h1>' +
+      '<p class="precio">' + (P.precio ? peso(P.precio) : 'Cotización') + '</p>' +
+      '<div class="ficha">' +
+        '<div>' + fotoHtml(P, true) + '</div>' +
+        '<div>' +
+  '<p>' + (P.descripcion || 'Conocé el producto y explorá todas sus imágenes antes de personalizarlo.') + '</p>' +
+(P.caracteristicas && P.caracteristicas.length
+    ? '<ul class="caracteristicas">' +
+        P.caracteristicas.map(x => '<li>' + x + '</li>').join('') +
+      '</ul>'
+    : '') +
+  '<button class="btn" onclick="abrirPersonalizador()">' +
+    (P.texto_boton || 'Personalizá tu producto') +
+  '</button>' +
+'</div></div>';
+
+$('#app').innerHTML = h;
+    return;
+  }
+
+// SEGUNDA PANTALLA: PERSONALIZADOR
+let h =
+  (esFull
+    ? '<button class="volver" onclick="vistaProducto(P.id, false)">← Volver al producto</button>'
+    : '<a class="volver" href="#' + hashLista + '">← Productos</a>') +
+  '<div class="personalizador-layout">' +
+
+    
+// COLUMNA IZQUIERDA: VISTA 3D
+'<div class="personalizador-preview">' +
+'<h1>Personalizá tu llavero</h1>' + 
+  (esFull
+    ? '<div class="personalizador-modelo3d">' +
+        '<div class="personalizador-visor-con-controles">' +
+          '<div id="visor3D" class="personalizador-visor3d"></div>' +
+        '</div>' +
+        '<div id="galeriaVistas3D" class="galeria-vistas3d"></div>' +
+      '</div>'
+    : fotoHtml(P, true)) +
+
+'</div>' +
+
+
+    // COLUMNA DERECHA: EDITOR 2D Y HERRAMIENTAS
+'<div class="personalizador-controles">' +
+
+  (esFull
+    ? '<section class="grupo-editor editor-diseno">' +
+    editorHtml() +
+  '</section>'
+    : '') +
+
+      (P.colores
+        ? '<section class="grupo-editor">' +
+            '<h3>Color de marco</h3>' +
+            CONFIG.colores.map((c, i) =>
+              '<button class="sw' + (i ? '' : ' on') + '" style="background:' + c.c + '" title="' + c.n + '" onclick="setColor(\'' + c.n + '\',this)"></button>'
+            ).join('') +
+          '</section>'
+        : '') +
+
+      (P.opcion
+        ? '<section class="grupo-editor">' +
+            '<h3>' + P.opcion.titulo + '</h3>' +
+            P.opcion.valores.map((v, i) =>
+              '<button class="chip' + (i ? '' : ' on') + '" onclick="setOpcion(\'' + v + '\',this)">' + v + '</button>'
+            ).join('') +
+          '</section>'
+        : '') +
+
+      (ases
+        ? '<div class="aviso">' + P.requisitos + ' Escribinos y cerramos el diseño juntos: podés adjuntar tu archivo en el chat.</div>'
+        : '') +
+
+      (conCant
+        ? '<section class="grupo-editor">' +
+            '<h3>Cantidad</h3>' +
+            '<div class="cant">' +
+              '<button onclick="cambiar(-1)" aria-label="Menos">−</button>' +
+              '<input id="cant" type="number" inputmode="numeric" onchange="fijar(this.value)">' +
+              '<button onclick="cambiar(1)" aria-label="Más">+</button>' +
+            '</div>' +
+            (P.descuentos
+              ? '<input id="slider" type="range" min="' + (P.minimo || 1) + '" max="' + (P.maximo || CONFIG.maxSlider) + '" oninput="fijar(this.value)">'
+              : '') +
+            '<div class="caja">Precio por unidad: <b id="pu"></b> <span class="etq" id="pct"></span><br><span class="etq" id="sig"></span><div class="total" id="tot"></div></div>' +
+          '</section>'
+        : '') +
+
+           (ases
+        ? '<p><a id="wa" class="btn" target="_blank">Consultar por WhatsApp</a></p>'
+        : '<button class="btn" onclick="agregar(true)">Agregar al carrito</button>' +
+          '<button class="btn2" onclick="agregar(false)">' +
+            (esFull ? 'Agregar y diseñar otro' : 'Agregar y seguir viendo') +
+          '</button>' +
+          '<p>Entrega estimada: <b id="ent"></b><br>Envío gratis en Córdoba Capital (lunes, miércoles y viernes).</p>'
+      ) +
+
+    '</div>' +
+  '</div>';
+
+$('#app').innerHTML = h;
+
+if(esFull) iniciarEditor();
+if(esFull) iniciarVista3D();
+
+if(conCant) actualizar();
+else enlaceWa();
+}
+
+function abrirPersonalizador(){
+  if(P) vistaProducto(P.id, true);
+}
+
+function actualizar(){
+  const pct = pctPara(P, est.cant), u = unitario(P, est.cant);
+  $('#cant').value = est.cant; if($('#slider')) $('#slider').value = est.cant;
+  $('#pu').textContent = peso(u); $('#tot').textContent = 'Total: ' + peso(u * est.cant);
+  $('#pct').textContent = pct ? pct + '% de descuento' : '';
+  const sig = P.descuentos && tr(P).find(t => t.desde > est.cant && t.desde <= (P.maximo || 9999));
+  $('#sig').textContent = sig ? 'Con ' + sig.desde + ' unidades tenés ' + sig.pct + '% de descuento' : '';
+  if($('#ent')) $('#ent').textContent = textoEntrega();
+  if(P.tipo === 'asesoria') enlaceWa();
+}
+// Productos de asesoría: el mensaje de consulta incluye cantidad y precio estimado
+function enlaceWa(){
+  let m = 'Hola! Quiero consultar por: ' + P.nombre;
+  if(P.descuentos) m += '\nCantidad: ' + est.cant + ' unidades (' + peso(unitario(P, est.cant)) + ' c/u, total ' + peso(unitario(P, est.cant) * est.cant) + ')';
+  $('#wa').href = 'https://wa.me/' + CONFIG.whatsapp + '?text=' + encodeURIComponent(m + '\nTe paso mi diseño por acá.');
+}
+
+/* ===== EDITOR DE IMAGEN (llavero con imagen) =====
+   Un lienzo (canvas) dibuja el marco del color elegido y, adentro de la ventana, tu imagen y tus textos.
+   VX,VY,VW,VH = posición y tamaño de la ventana donde va el diseño. */
+const VX = 22, VY = 70, VW = 236, VH = 368;
+
+
+
+
+function editorHtml(){
+  return '<div class="editor-2d-layout">' +
+    '<div class="editor-2d-area">' +
+      '<div class="personalizador-canvas-wrap">' +
+        '<canvas id="lienzo" width="280" height="460"></canvas>' +
+      '</div>' +
+    '</div>' +
+    '<div class="editor-2d-herramientas">' +
+      '<button type="button" onclick="addTexto()" title="Agregar texto">T</button>' +
+      '<button type="button" onclick="girar()" title="Girar">↻</button>' +
+      '<button type="button" onclick="espejar()" title="Espejar">⇄</button>' +
+      '<button type="button" onclick="cubrir()" title="Cubrir">□</button>' +
+      '<button type="button" onclick="borrar()" title="Eliminar">🗑</button>' +
+    '</div>' +
+    '<div class="editor-panel-texto" id="panelFormatoTexto" style="display:none;">' +
+    '</div>' +
+    '</div>' +
+    '<input type="file" id="arch" accept="image/*" hidden>';
+}
+function rr(g, x, y, w, h, r){ g.beginPath(); g.roundRect(x, y, w, h, r); }   // rectángulo redondeado
+function tam(g, o){
+  if(o.t === 't'){
+    const fuente = o.fuente || 'Montserrat';
+    const tamano = o.tamano || 40;
+    const peso = o.negrita ? 'bold' : 'normal';
+    const estilo = o.cursiva ? 'italic' : 'normal';
+
+    g.font = `${estilo} ${peso} ${tamano}px "${fuente}", sans-serif`;
+
+    const lineas = (o.txt || ' ').split('\n');
+    const ancho = Math.max(
+      ...lineas.map(linea => g.measureText(linea || ' ').width)
+    ) + 10;
+
+    const alto = tamano * 1.3 * lineas.length;
+
+    return [ancho, alto];
+  }
+
+  return [o.w, o.h];
+}
+function dibObj(g, o, sel){
+  const [w, h] = tam(g, o);
+
+  g.save();
+  g.translate(o.x, o.y);
+  g.rotate(o.r);
+  g.scale(o.k * o.f, o.k);
+
+  if(o.t === 'i'){
+    g.drawImage(o.im, -w/2, -h/2, w, h);
+  } else {
+    const fuente = o.fuente || 'Montserrat';
+    const tamano = o.tamano || 40;
+    const peso = o.negrita ? 'bold' : 'normal';
+    const estilo = o.cursiva ? 'italic' : 'normal';
+
+    g.font = `${estilo} ${peso} ${tamano}px "${fuente}", sans-serif`;
+    g.fillStyle = o.col || '#000000';
+    g.textAlign = o.alineacion || 'center';
+    g.textBaseline = 'middle';
+
+    let x = 0;
+    if(g.textAlign === 'left') x = -w/2 + 5;
+    if(g.textAlign === 'right') x = w/2 - 5;
+
+    const lineas = (o.txt || '').split('\n');
+    const altoLinea = tamano * 1.3;
+    const inicioY = -(lineas.length - 1) * altoLinea / 2;
+
+    lineas.forEach((linea, i) => {
+      g.fillText(linea, x, inicioY + i * altoLinea);
+    });
+  }
+
+  g.restore();
+}
+
+
+function dibujar(){
+  const c = $('#lienzo');
+  if(!c) return;
+  const g = c.getContext('2d');
+
+  g.clearRect(0, 0, 280, 460);
+
+  g.fillStyle = (CONFIG.colores.find(x => x.n === est.color) || {}).c || '#9b1fe0';
+  rr(g, 100, 10, 80, 50, 14);
+  g.fill();
+  rr(g, 4, 44, 272, 412, 24);
+  g.fill();
+
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath();
+  g.arc(140, 30, 7, 0, 7);
+  g.fill();
+  g.restore();
+
+  g.save();
+  rr(g, VX, VY, VW, VH, 26);
+  g.clip();
+  g.fillStyle = '#e7e7e7';
+  g.fill();
+
+  ED.objs.forEach((o, i) => dibObj(g, o, false));
+
+  g.restore();
+
+  if(typeof actualizarVista3D === 'function'){
+    actualizarVista3D();
+  }
+}
+
+
+
+
+function obtenerTextura3D(){
+  const lienzo = $('#lienzo');
+
+  if(!lienzo) return null;
+
+  const limpio = document.createElement('canvas');
+  limpio.width = 280;
+  limpio.height = 460;
+
+  const g = limpio.getContext('2d');
+
+  g.save();
+  rr(g, VX, VY, VW, VH, 26);
+  g.clip();
+
+  g.fillStyle = '#e7e7e7';
+  g.fillRect(VX, VY, VW, VH);
+
+  ED.objs.forEach(o => dibObj(g, o, false));
+
+  g.restore();
+
+  const salida = document.createElement('canvas');
+  salida.width = VW;
+  salida.height = VH;
+
+  salida.getContext('2d').drawImage(
+    limpio,
+    VX, VY, VW, VH,
+    0, 0, VW, VH
+  );
+
+  return salida;
+}
+
+
+let texturaModelo3D = null;
+
+
+
+function actualizarVista3D(){
+
+  const lienzo = obtenerTextura3D();
+
+  if(!lienzo || !modelo3D) return;
+
+  // Crear la textura una sola vez
+  if(!texturaModelo3D){
+
+    texturaModelo3D = new THREE.CanvasTexture(lienzo);
+    texturaModelo3D.colorSpace = THREE.SRGBColorSpace;
+    texturaModelo3D.flipY = false;
+
+  } else {
+
+    texturaModelo3D.image = lienzo;
+    texturaModelo3D.needsUpdate = true;
+
+  }
+
+  // Obtener el color seleccionado
+  const colorElegido = (CONFIG.colores.find(
+    x => x.n === est.color
+  ) || {}).c || '#9b1fe0';
+
+  // Aplicar textura y colores
+  modelo3D.traverse(objeto => {
+
+    if(!objeto.isMesh) return;
+
+    const materiales = Array.isArray(objeto.material)
+      ? objeto.material
+      : [objeto.material];
+
+    materiales.forEach(material => {
+
+      if(material.name === 'Material_Imagen'){
+
+        material.map = texturaModelo3D;
+        material.color.set('#ffffff');
+        material.transparent = false;
+        material.needsUpdate = true;
+
+      } else if(material.name === 'Material.001'){
+
+        material.color.set(colorElegido);
+        material.needsUpdate = true;
+
+      }
+
+    });
+
+  });
+
+  texturaModelo3D.needsUpdate = true;
+
+}
+
+function convertirPantallaAEditor(x, y, objeto){
+
+  if(!objeto || !camara3D || !renderizador3D) {
+    return null;
+  }
+
+  const rect = renderizador3D.domElement.getBoundingClientRect();
+
+  const puntero = new THREE.Vector2(
+    ((x - rect.left) / rect.width) * 2 - 1,
+    -((y - rect.top) / rect.height) * 2 + 1
+  );
+
+  const raycaster = new THREE.Raycaster();
+
+  raycaster.setFromCamera(puntero, camara3D);
+
+  const plano = new THREE.Plane(
+    new THREE.Vector3(0, 1, 0),
+    -0.002447
+  );
+
+  const punto = new THREE.Vector3();
+
+  if(!raycaster.ray.intersectPlane(plano, punto)) {
+    return null;
+  }
+
+  objeto.worldToLocal(punto);
+
+  const uv = new THREE.Vector2(
+    0.1693212092 +
+      (punto.x / 1) *
+      (0.8483568430 - 0.1693212092),
+
+    0.0003054142 +
+      (punto.z / 1) *
+      (0.9984928966 - 0.0003054142)
+  );
+
+  return convertirUVaEditor(uv);
+}
+let escena3D = null;
+let camara3D = null;
+let renderizador3D = null;
+let controles3D = null;
+let modelo3D = null;
+let mallaImagen3D = null;
+let materialImagen3D = null;
+
+function convertirEditorAPantalla(x, y, objeto){
+
+  if(!objeto || !objeto.geometry || !camara3D || !renderizador3D){
+    return null;
+  }
+
+  const uvObjetivo = new THREE.Vector2(
+    0.1693212092 + (x / 280) * (0.8483568430 - 0.1693212092),
+    0.0003054142 + (y / 460) * (0.9984928966 - 0.0003054142)
+  );
+
+  const geometria = objeto.geometry;
+  const posiciones = geometria.attributes.position;
+  const uvs = geometria.attributes.uv;
+  const indices = geometria.index;
+
+  if(!posiciones || !uvs) return null;
+
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+
+  const uvA = new THREE.Vector2();
+  const uvB = new THREE.Vector2();
+  const uvC = new THREE.Vector2();
+
+  const puntoLocal = new THREE.Vector3();
+
+  let mejorPuntaje = -Infinity;
+  let encontrado = false;
+
+  const cantidad = indices ? indices.count : posiciones.count;
+
+  for(let i = 0; i < cantidad; i += 3){
+
+    const ia = indices ? indices.getX(i) : i;
+    const ib = indices ? indices.getX(i + 1) : i + 1;
+    const ic = indices ? indices.getX(i + 2) : i + 2;
+
+    uvA.fromBufferAttribute(uvs, ia);
+    uvB.fromBufferAttribute(uvs, ib);
+    uvC.fromBufferAttribute(uvs, ic);
+
+    const v0x = uvB.x - uvA.x;
+    const v0y = uvB.y - uvA.y;
+    const v1x = uvC.x - uvA.x;
+    const v1y = uvC.y - uvA.y;
+    const v2x = uvObjetivo.x - uvA.x;
+    const v2y = uvObjetivo.y - uvA.y;
+
+    const denominador = v0x * v1y - v1x * v0y;
+
+    if(Math.abs(denominador) < 0.0000001) continue;
+
+    const beta = (v2x * v1y - v1x * v2y) / denominador;
+    const gamma = (v0x * v2y - v2x * v0y) / denominador;
+    const alfa = 1 - beta - gamma;
+
+    // Elegir el triángulo más adecuado,
+    // incluso si el punto está fuera de sus límites.
+    const puntaje = Math.min(alfa, beta, gamma);
+
+    if(puntaje <= mejorPuntaje) continue;
+
+    a.fromBufferAttribute(posiciones, ia);
+    b.fromBufferAttribute(posiciones, ib);
+    c.fromBufferAttribute(posiciones, ic);
+
+    puntoLocal
+      .copy(a).multiplyScalar(alfa)
+      .addScaledVector(b, beta)
+      .addScaledVector(c, gamma);
+
+    mejorPuntaje = puntaje;
+    encontrado = true;
+  }
+
+  if(!encontrado) return null;
+
+  objeto.updateWorldMatrix(true, false);
+  camara3D.updateMatrixWorld(true);
+
+  objeto.localToWorld(puntoLocal);
+
+  const puntoPantalla = puntoLocal.project(camara3D);
+
+  const rect = renderizador3D.domElement.getBoundingClientRect();
+
+  return {
+    x: (puntoPantalla.x + 1) * rect.width / 2,
+    y: (1 - puntoPantalla.y) * rect.height / 2
+  };
+}
+
+  function iniciarVista3D(){
+    const visor = document.getElementById('visor3D');
+
+if (!visor) {
+  console.error('No se encontró el contenedor visor3D.');
+  return;
+}
+      if (!window.THREE || !window.OrbitControls || !window.GLTFLoader) {
+    console.error('Las librerías 3D todavía no están cargadas.');
+    return;
+  }
+
+  renderizador3D = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true
+  });
+
+  renderizador3D.setSize(
+    visor.clientWidth,
+    visor.clientHeight
+  );
+// Crear escena 3D
+escena3D = new THREE.Scene();
+escena3D.background = new THREE.Color(0xf5f5f5);
+
+// Crear cámara
+const aspecto = visor.clientWidth / visor.clientHeight;
+
+camara3D = new THREE.PerspectiveCamera(
+  35,
+  aspecto,
+  0.1,
+  100
+);
+
+camara3D.position.set(0, 8, 0);
+camara3D.up.set(0, 0, -1);
+camara3D.lookAt(0, 0, 0);
+  renderizador3D.setPixelRatio(
+    Math.min(window.devicePixelRatio, 2)
+  );
+
+  visor.appendChild(renderizador3D.domElement);
+
+  // Detectar puntos de contacto sobre el modelo 3D
+  const raycasterEdicion3D = new THREE.Raycaster();
+  const punteroEdicion3D = new THREE.Vector2();
+
+  // INICIO DEL ARRASTRE
+  renderizador3D.domElement.addEventListener('pointerdown', e => {
+
+    if(!modelo3D || !convertirUVaEditor || !manejarEntrada3D) return;
+
+    const rect = renderizador3D.domElement.getBoundingClientRect();
+
+    punteroEdicion3D.x =
+      ((e.clientX - rect.left) / rect.width) * 2 - 1;
+
+    punteroEdicion3D.y =
+      -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycasterEdicion3D.setFromCamera(
+      punteroEdicion3D,
+      camara3D
+    );
+
+    const superficies = [];
+
+    modelo3D.traverse(objeto => {
+
+      if(!objeto.isMesh) return;
+
+      const materiales = Array.isArray(objeto.material)
+        ? objeto.material
+        : [objeto.material];
+
+      if(materiales.some(m => m.name === 'Material_Imagen')){
+        superficies.push(objeto);
+      }
+
+    });
+
+    const impactos = raycasterEdicion3D.intersectObjects(
+      superficies,
+      false
+    );
+
+    if(!impactos.length) return;
+
+    const coordenadas = convertirUVaEditor(impactos[0].uv);
+
+    manejarEntrada3D('inicio', coordenadas);
+
+    renderizador3D.domElement.setPointerCapture(e.pointerId);
+
+  });
+
+  // MOVIMIENTO DEL ARRASTRE
+  renderizador3D.domElement.addEventListener('pointermove', e => {
+
+    const canvas = renderizador3D.domElement;
+
+    if(!modelo3D || !mallaImagen3D || !manejarEntrada3D) return;
+
+    if(!canvas.hasPointerCapture(e.pointerId)) return;
+
+    const coordenadas = convertirPantallaAEditor(
+      e.clientX,
+      e.clientY,
+      mallaImagen3D
+    );
+
+    if(!coordenadas) return;
+
+    manejarEntrada3D('movimiento', coordenadas);
+
+  });
+
+  // FIN DEL ARRASTRE
+  renderizador3D.domElement.addEventListener('pointerup', e => {
+
+    if(renderizador3D.domElement.hasPointerCapture(e.pointerId)){
+      renderizador3D.domElement.releasePointerCapture(e.pointerId);
+    }
+
+    if(manejarEntrada3D){
+      manejarEntrada3D('fin', null);
+    }
+
+  });
+
+  // CANCELACIÓN DEL ARRASTRE
+  renderizador3D.domElement.addEventListener('pointercancel', () => {
+
+    if(manejarEntrada3D){
+      manejarEntrada3D('fin', null);
+    }
+
+  });
+
+  controles3D = new OrbitControls(
+  camara3D,
+  renderizador3D.domElement
+);
+
+controles3D.enableDamping = true;
+controles3D.enabled = false;
+
+  escena3D.add(new THREE.AmbientLight(0xffffff, 1.5));
+
+  const luz = new THREE.DirectionalLight(0xffffff, 2);
+  luz.position.set(5, 8, 10);
+  escena3D.add(luz);
+
+  const cargador = new GLTFLoader();
+
+// Buscar el modelo activo en Google Sheets
+const registroModelo = (CONFIG.Modelos3D || []).find(m =>
+  String(m.ID_Producto).trim() === 'LLAVERO01' &&
+  m.Activo === true
+);
+
+if (!registroModelo || !registroModelo.Archivo_GLB) {
+  console.error('No se encontró el modelo 3D activo en Sheets.');
+  return;
+}
+
+// Convertir el enlace compartido de Drive en una URL de descarga
+const idDrive = registroModelo.Archivo_GLB.match(/\/file\/d\/([^/]+)/)?.[1];
+
+if (!idDrive) {
+  console.error('No se pudo obtener el ID del archivo de Google Drive.');
+  return;
+}
+
+const urlModelo = `https://drive.google.com/uc?export=download&id=${idDrive}`;
+
+console.log('MODELO 3D A CARGAR:', urlModelo);
+
+cargador.load(
+  urlModelo,
+
+    function(gltf){
+
+      modelo3D = gltf.scene;
+
+{
+  console.log('--- DIAGNÓSTICO UV BUHO ---');
+
+  modelo3D.traverse(objeto => {
+    if (!objeto.isMesh) return;
+
+    const materiales = Array.isArray(objeto.material)
+      ? objeto.material
+      : [objeto.material];
+
+    const usaMaterialImagen = materiales.some(
+      material => material && material.name === 'Material_Imagen'
+    );
+
+    if (!usaMaterialImagen) return;
+    const materialImagen = materiales.find(
+  material => material && material.name === 'Material_Imagen'
+);
+window.materialImagen3D = materialImagen;console.log('MATERIAL 3D PREPARADO:', !!materialImagen3D);
+
+    const uv = objeto.geometry.attributes.uv;
+
+    console.log('Malla:', objeto.name);
+    console.log('Material:', materiales.map(m => m.name));
+    console.log(
+  'MATERIAL COMPLETO:',
+  JSON.stringify(materiales.map(m => ({
+    nombre: m.name,
+    tipo: m.type,
+    transparente: m.transparent,
+    opacidad: m.opacity,
+    mapa: !!m.map,
+    color: m.color ? m.color.getHexString() : null,
+    lado: m.side
+  })), null, 2)
+);
+
+    if (!uv) {
+      console.error('La malla no tiene coordenadas UV.');
+      return;
+    }
+
+    let minU = Infinity;
+    let maxU = -Infinity;
+    let minV = Infinity;
+    let maxV = -Infinity;
+
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i);
+      const v = uv.getY(i);
+
+      minU = Math.min(minU, u);
+      maxU = Math.max(maxU, u);
+      minV = Math.min(minV, v);
+      maxV = Math.max(maxV, v);
+    }
+
+    console.log('Vértices UV:');
+    const posiciones = objeto.geometry.attributes.position;
+const normales = objeto.geometry.attributes.normal;
+
+console.log('GEOMETRÍA DE LA SUPERFICIE:');
+
+for (let i = 0; i < posiciones.count; i++) {
+  console.log(i, JSON.stringify({
+  posicion: [
+    posiciones.getX(i),
+    posiciones.getY(i),
+    posiciones.getZ(i)
+  ],
+  normal: normales ? [
+    normales.getX(i),
+    normales.getY(i),
+    normales.getZ(i)
+  ] : null
+}));
+}
+
+for (let i = 0; i < uv.count; i++) {
+  console.log(i, {
+    u: uv.getX(i),
+    v: uv.getY(i)
+  });
+}
+    console.log('UV:', {
+      minU, maxU, minV, maxV,
+      cantidad: uv.count
+    });
+  });
+
+  console.log('--- FIN DIAGNÓSTICO ---');
+}
+
+      mallaImagen3D = modelo3D.getObjectByName(
+  'Reversion_-_Llavero_soporte_de_celular_personalizablev2003_1'
+);
+
+console.log('Malla asignada para controles:', mallaImagen3D);
+      const cuerpo = modelo3D.getObjectByName('Cuerpo_Principal');
+
+console.log('Pivote del cuerpo:', cuerpo.position);
+console.log('Rotación inicial:', cuerpo.rotation);
+      const soporte = modelo3D.getObjectByName('Soporte_Pivotante');
+
+if (soporte) {
+  const cajaSoporte = new THREE.Box3().setFromObject(soporte);
+  const centroSoporte = cajaSoporte.getCenter(new THREE.Vector3());
+
+  console.log('SOPORTE - posición local:', soporte.position);
+  console.log('SOPORTE - origen mundial:', soporte.getWorldPosition(new THREE.Vector3()));
+  console.log('SOPORTE - centro geométrico:', centroSoporte);
+  console.log('SOPORTE - dimensiones:', cajaSoporte.getSize(new THREE.Vector3()));
+}
+
+// Calcular dimensiones del modelo
+const caja = new THREE.Box3().setFromObject(modelo3D);
+const centro = caja.getCenter(new THREE.Vector3());
+const dimensiones = caja.getSize(new THREE.Vector3());
+
+// Ajustar escala automáticamente
+const maxDimension = Math.max(
+  dimensiones.x,
+  dimensiones.y,
+  dimensiones.z
+);
+
+const escala = 4 / maxDimension;
+
+modelo3D.scale.setScalar(escala);
+
+// Centrar el modelo
+modelo3D.position.set(
+  -centro.x * escala,
+  -centro.y * escala,
+  -centro.z * escala
+);
+
+escena3D.add(modelo3D);
+
+// Centrar los controles de cámara
+controles3D.target.set(0, 0, 0);
+controles3D.update();
+actualizarVista3D();
+
+console.log('Dimensiones originales:', dimensiones);
+console.log('Escala aplicada:', escala);
+console.log('Modelo 3D cargado:', modelo3D);
+modelo3D.traverse(objeto => {
+  if (objeto.isMesh) {
+    console.log(
+      'Objeto:',
+      objeto.name,
+      '| Material:',
+      objeto.material.name
+    );
+  }
+});
+
+    },
+
+    undefined,
+
+    function(error){
+      console.error('Error al cargar el modelo 3D:', error);
+    }
+  );
+
+  function animar(){
+    requestAnimationFrame(animar);
+
+    controles3D.update();
+
+    renderizador3D.render(escena3D, camara3D);
+  }
+
+  animar();
+
+} // CIERRE DE iniciarVista3D()
+
+function golpe(g, o, px, py){   // ¿el toque cayó sobre este objeto? (cuenta el giro y el tamaño)
+  const [w, h] = tam(g, o), dx = px - o.x, dy = py - o.y, c = Math.cos(-o.r), s = Math.sin(-o.r);
+  return Math.abs((dx * c - dy * s) / (o.k * o.f)) <= w / 2 && Math.abs((dx * s + dy * c) / o.k) <= h / 2;
+}
+function iniciarEditor(){
+  ED = {objs: [], sel: -1};
+  // Eliminar el elemento seleccionado con la tecla Supr
+if(window._editorSupr){
+  document.removeEventListener('keydown', window._editorSupr);
+}
+
+window._editorSupr = e => {
+  if(e.key !== 'Delete' && e.key !== 'Supr' && e.code !== 'Delete') return;
+
+  // No eliminar mientras se escribe en un campo de texto
+  if(['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+
+  if(ED && ED.sel >= 0){
+    e.preventDefault();
+    borrar();
+  }
+};
+
+document.addEventListener('keydown', window._editorSupr);
+
+  const c = $('#lienzo'), g = c.getContext('2d');
+  let campoEdicion = null;
+
+const editarTexto = (o) => {
+  if(campoEdicion) campoEdicion.remove();
+
+  const wrap = c.parentElement;
+  const campo = document.createElement('textarea');
+  campo.className = 'editor-texto-input';
+  campo.value = o.txt || '';
+
+  const escalaX = wrap.clientWidth / 280;
+  const escalaY = wrap.clientHeight / 460;
+
+  campo.style.left = (o.x * escalaX) + 'px';
+  campo.style.top = (o.y * escalaY) + 'px';
+  campo.style.width = Math.max(100, tam(g, o)[0] * escalaX) + 'px';
+
+  campo.style.fontFamily = o.fuente || 'Montserrat';
+  campo.style.fontSize = (o.tamano * escalaY) + 'px';
+  campo.style.fontWeight = o.negrita ? 'bold' : 'normal';
+  campo.style.fontStyle = o.cursiva ? 'italic' : 'normal';
+  campo.style.color = o.col || '#000000';
+
+  wrap.appendChild(campo);
+  campoEdicion = campo;
+
+  campo.focus();
+  campo.select();
+
+  const finalizar = () => {
+    o.txt = campo.value;
+    campo.remove();
+    campoEdicion = null;
+    sync();
+  };
+
+  campo.addEventListener('keydown', e => {
+  if(e.key === 'Enter' && e.ctrlKey){
+    e.preventDefault();
+    campo.blur();
+  }
+
+  if(e.key === 'Escape'){
+    campo.value = o.txt;
+    campo.blur();
+  }
+});
+
+  campo.addEventListener('blur', finalizar);
+};
+
+let ult = null;
+let accion = null;
+let anguloInicial = 0;
+let escalaInicial = 1;
+let distanciaInicial = 1;
+
+const pos = e => {
+  const r = c.getBoundingClientRect();
+  return [
+    (e.clientX - r.left) * 280 / r.width,
+    (e.clientY - r.top) * 460 / r.height
+  ];
+};
+convertirUVaEditor = uv => {
+
+  const x =
+    22 +
+    ((uv.x - 0.1693212092) / (0.8483568430 - 0.1693212092)) * 236;
+
+  const y =
+    70 +
+    ((uv.y - 0.0003054142) / (0.9984928966 - 0.0003054142)) * 368;
+
+  return [x, y];
+
+};
+// Convierte un punto al sistema de coordenadas del objeto
+const local = (o, x, y) => {
+  const dx = x - o.x;
+  const dy = y - o.y;
+  const a = -o.r;
+
+  return [
+    dx * Math.cos(a) - dy * Math.sin(a),
+    dx * Math.sin(a) + dy * Math.cos(a)
+  ];
+};
+
+// Detecta si se agarró una esquina o el control de rotación
+const detectarControl = (o, x, y) => {
+  const [w, h] = tam(g, o);
+  const [lx, ly] = local(o, x, y);
+
+  // Cuatro esquinas para escalar
+  const esquinas = [
+    [-w/2, -h/2],
+    [w/2, -h/2],
+    [-w/2, h/2],
+    [w/2, h/2]
+  ];
+
+  for(const [ex, ey] of esquinas){
+    const px = ex * o.k * o.f;
+    const py = ey * o.k;
+
+    if(Math.hypot(lx - px, ly - py) < 14){
+      return 'escala';
+    }
+  }
+
+  // Control circular de rotación
+  const rotY = -(h * o.k / 2 + 28);
+
+  if(Math.hypot(lx, ly - rotY) < 14){
+    return 'rotar';
+  }
+
+  return null;
+};  
+const elegir = (x, y) => {
+  let anterior = ED.sel;
+
+  // Primero comprobar los controles del objeto seleccionado
+  if(anterior >= 0){
+    const control = detectarControl(ED.objs[anterior], x, y);
+
+    if(control){
+      accion = control;
+      ult = [x, y];
+
+      const o = ED.objs[anterior];
+      escalaInicial = o.k;
+      anguloInicial = Math.atan2(y - o.y, x - o.x);
+
+      const [lx, ly] = local(o, x, y);
+      distanciaInicial = Math.hypot(lx, ly);
+
+      return true;
+    }
+  }
+
+  // Seleccionar objeto
+  ED.sel = -1;
+
+  for(let i = ED.objs.length - 1; i >= 0; i--){
+    if(golpe(g, ED.objs[i], x, y)){
+      ED.sel = i;
+      break;
+    }
+  }
+
+  accion = 'mover';
+  ult = ED.sel >= 0 ? [x, y] : null;
+
+  sync();
+  return ED.sel >= 0;
+};
+
+const moverObjeto = (x, y) => {
+    if(!ult || ED.sel < 0) return;
+
+  const o = ED.objs[ED.sel];
+
+  if(accion === 'mover'){
+    o.x += x - ult[0];
+    o.y += y - ult[1];
+  }
+
+  if(accion === 'escala'){
+    const distancia = Math.hypot(x - o.x, y - o.y);
+    o.k = Math.max(0.1, Math.min(5,
+      escalaInicial * distancia / distanciaInicial
+    ));
+  }
+
+  if(accion === 'rotar'){
+    const angulo = Math.atan2(y - o.y, x - o.x);
+    o.r += angulo - anguloInicial;
+    anguloInicial = angulo;
+  }
+
+  ult = [x, y];
+  dibujar();
+};
+manejarEntrada3D = (tipo, coordenadas) => {
+
+  if(tipo === 'fin'){
+    terminar();
+    return;
+  }
+
+  if(!coordenadas) return;
+
+  const [x, y] = coordenadas;
+
+  if(tipo === 'inicio'){
+    elegir(x, y);
+  }
+
+  if(tipo === 'movimiento'){
+    moverObjeto(x, y);
+  }
+
+};
+const terminar = () => {
+  ult = null;
+  accion = null;
+};
+
+// Mouse (computadora)
+c.onpointerdown = e => {
+  if(e.pointerType !== 'mouse') return;
+  elegir(...pos(e));
+  if(ult) c.setPointerCapture(e.pointerId);
+};
+c.ondblclick = e => {
+  const [x, y] = pos(e);
+
+  for(let i = ED.objs.length - 1; i >= 0; i--){
+    const o = ED.objs[i];
+
+    if(o.t === 't' && golpe(g, o, x, y)){
+      ED.sel = i;
+      sync();
+      editarTexto(o);
+      break;
+    }
+  }
+};
+c.onpointermove = e => {
+  if(e.pointerType === 'mouse') moverObjeto(...pos(e));
+};
+
+c.onpointerup = terminar;
+c.onpointercancel = terminar;
+
+// Dedo (celular)
+c.addEventListener('touchstart', e => {
+  if(elegir(...pos(e.touches[0]))) e.preventDefault();
+}, {passive:false});
+
+c.addEventListener('touchmove', e => {
+  if(!ult) return;
+  e.preventDefault();
+  moverObjeto(...pos(e.touches[0]));
+}, {passive:false});
+
+c.addEventListener('touchend', terminar);
+  $('#arch').onchange = e => {
+    const f = e.target.files[0]; if(!f) return;
+    const im = new Image();
+im.onload = () => {
+  ED.objs = ED.objs.filter(q => q.t !== 'i');
+
+  ED.objs.unshift({
+    t: 'i',
+    im,
+    archivo: f,
+    w: 0,
+    h: 0,
+    x: 0,
+    y: 0,
+    k: 1,
+    r: 0,
+    f: 1
+  });
+
+  cubrir();
+};
+    im.src = URL.createObjectURL(f);
+  };
+  dibujar();
+}
+function sync(){
+  const o = ED.objs[ED.sel];
+
+  $('#txtbox').style.display = o && o.t === 't' ? 'block' : 'none';
+  
+  actualizarControlesEdicion3D();
+
+  if(o && o.t === 't'){
+    $('#fuente').value = o.fuente || 'Montserrat';
+    $('#btnNegrita').style.background = o.negrita ? '#dceaff' : '#fff';
+    $('#btnCursiva').style.background = o.cursiva ? '#dceaff' : '#fff';
+    $('#tcol').value = o.col || '#000000';
+  }
+
+  dibujar();
+}
+async function cambiarTipografia(){
+  const o = ED.objs[ED.sel];
+  if(!o || o.t !== 't') return;
+
+  o.fuente = $('#fuente').value;
+
+  const peso = o.negrita ? '700' : '400';
+  const estilo = o.cursiva ? 'italic' : 'normal';
+
+  await document.fonts.load(
+    `${estilo} ${peso} 40px "${o.fuente}"`
+  );
+
+  dibujar();
+}
+function formatoTexto(tipo){
+  const o = ED.objs[ED.sel];
+  if(!o || o.t !== 't') return;
+
+  if(tipo === 'negrita'){
+    o.negrita = !o.negrita;
+  }
+
+  if(tipo === 'cursiva'){
+    o.cursiva = !o.cursiva;
+  }
+
+  sync();
+}
+
+function alinearTexto(alineacion){
+  const o = ED.objs[ED.sel];
+  if(!o || o.t !== 't') return;
+
+  o.alineacion = alineacion;
+  sync();
+}
+function ajustar(){
+  const o = ED.objs[ED.sel];
+  if(!o) return;
+
+  if(o.t === 't'){
+    o.col = $('#tcol').value;
+  }
+
+  dibujar();
+}function cubrir(){   // la imagen llena toda la ventana
+  const o = ED.objs.find(q => q.t === 'i'); if(!o) return;
+  const k = Math.max(VW / o.im.width, VH / o.im.height);
+  Object.assign(o, {w: o.im.width * k, h: o.im.height * k, x: VX + VW/2, y: VY + VH/2, k:1, r:0, f:1}); ED.sel = ED.objs.indexOf(o); sync();
+}
+function girar(){ const o = ED.objs[ED.sel]; if(!o) return; o.r = ((o.r + Math.PI * 1.5) % (2 * Math.PI)) - Math.PI; sync(); }
+function espejar(){ const o = ED.objs[ED.sel]; if(!o) return; o.f *= -1; dibujar(); }
+function borrar(){ if(ED.sel < 0) return; ED.objs.splice(ED.sel, 1); ED.sel = -1; sync(); }
+function addTexto(){
+  ED.objs.push({
+    t: 't',
+    txt: 'Tu texto',
+    col: '#000000',
+    fuente: 'Montserrat',
+    tamano: 40,
+    negrita: false,
+    cursiva: false,
+    alineacion: 'center',
+    x: VX + VW/2,
+    y: VY + VH/2,
+    k: 1,
+    r: 0,
+    f: 1
+  });
+
+  ED.sel = ED.objs.length - 1;
+  sync();
+}function miniatura(){   // foto chica del diseño para mostrar en el carrito
+  try { const c = document.createElement('canvas'); c.width = 84; c.height = 138; c.getContext('2d').drawImage($('#lienzo'), 0, 0, 84, 138); return ED.objs.length ? c.toDataURL('image/jpeg', .7) : ''; } catch(e){ return ''; }
+}
+
+function exportarImagenesPersonalizacion(){
+  if(!ED.objs.length) return null;
+
+  const lienzo = $('#lienzo');
+  const seleccion = ED.sel;
+
+  // Generar vista previa completa sin indicadores de selección
+  ED.sel = -1;
+  dibujar();
+
+  const vista = document.createElement('canvas');
+  vista.width = lienzo.width;
+  vista.height = lienzo.height;
+  vista.getContext('2d').drawImage(lienzo, 0, 0);
+
+  // Restaurar el editor como estaba
+  ED.sel = seleccion;
+  dibujar();
+
+  // Generar diseño 2D sin el marco del llavero
+  const diseno = document.createElement('canvas');
+  diseno.width = VW;
+  diseno.height = VH;
+
+  const g = diseno.getContext('2d');
+  g.fillStyle = '#e7e7e7';
+  g.fillRect(0, 0, VW, VH);
+
+  g.save();
+  rr(g, 0, 0, VW, VH, 26);
+  g.clip();
+  g.translate(-VX, -VY);
+
+  ED.objs.forEach(o => dibObj(g, o, false));
+
+  g.restore();
+
+  return {
+  diseno2D: diseno.toDataURL('image/jpeg', 0.75),
+  vistaPrevia: vista.toDataURL('image/jpeg', 0.75)
+};
+}
+
+function fijar(v){ v = parseInt(v); est.cant = Math.min(P.maximo || 9999, Math.max(P.minimo || 1, isNaN(v) ? 1 : v)); actualizar(); }
+function cambiar(d){ fijar(est.cant + d); }
+function marcar(btn, clase){ btn.parentNode.querySelectorAll('.' + clase).forEach(b => b.classList.remove('on')); btn.classList.add('on'); }
+function setColor(n, b){ est.color = n; marcar(b, 'sw'); dibujar(); }   // dibujar() repinta el marco en el editor
+function setOpcion(v, b){ est.opcion = v; marcar(b, 'chip'); }
+
+/* ===== 6. CARRITO ===== */
+let carrito = [];
+try { carrito = JSON.parse(localStorage.getItem('buho_carrito')) || []; } catch(e) {}
+function abrir(si){ document.body.classList.toggle('abierto', si); if(si) pintar(); }
+
+
+function agregar(abrirPanel){
+  const imagen = ED.objs.find(o => o.t === 'i');
+  const imagenes = P.tipo === 'full'
+    ? exportarImagenesPersonalizacion()
+    : null;
+
+  carrito.push({
+    id: Date.now() + '' + Math.floor(Math.random()*999),
+    pid: P.id,
+    color: est.color,
+    opcion: est.opcion,
+    cant: est.cant,
+    sel: true,
+    mini: P.tipo === 'full' ? miniatura() : '',
+    dis: P.tipo === 'full' && ED.objs.length > 0,
+    personalizacion: imagenes
+  });
+
+  pintar();
+  abrirPanel ? abrir(true) : toast('Agregado al pedido ✓');
+}
+
+
+const item = id => carrito.find(i => i.id === id);
+function selItem(id, v){ item(id).sel = v; pintar(); }
+function cantItem(id, d){ const i = item(id); i.cant = Math.max(prod(i.pid).minimo || 1, i.cant + d); pintar(); }
+function quitar(id){ carrito = carrito.filter(i => i.id !== id); pintar(); }
+const detalle = i => [i.color, i.opcion].filter(Boolean).join(' · ');
+function pintar(){
+  try { localStorage.setItem('buho_carrito', JSON.stringify(carrito)); } catch(e) {}
+  const c = $('#cuenta'); c.textContent = carrito.length; c.style.display = carrito.length ? 'flex' : 'none';
+  $('#lista').innerHTML = carrito.length ? carrito.map(i => {
+    const p = prod(i.pid), tot = unitario(p, i.cant) * i.cant;
+    return '<div class="item"><input type="checkbox" ' + (i.sel ? 'checked' : '') + ' onchange="selItem(\'' + i.id + '\',this.checked)" aria-label="Incluir en el pedido">' +
+      (i.mini ? '<img class="mini" src="' + i.mini + '" alt="Diseño">' : '') + '<div class="inf"><b>' + p.nombre + '</b><small>' + detalle(i) + '</small><div class="cant"><button onclick="cantItem(\'' + i.id + '\',-1)">−</button><span>' + i.cant + '</span><button onclick="cantItem(\'' + i.id + '\',1)">+</button></div></div>' +
+      '<div><b>' + peso(tot) + '</b><br><button class="x" onclick="quitar(\'' + i.id + '\')" aria-label="Quitar">✕</button></div></div>';
+  }).join('') : '<p>Tu carrito está vacío.</p>';
+  $('#totales').innerHTML = '<p class="fila"><span>Envío en Córdoba Capital</span><b>Gratis</b></p><p class="fila total"><span>Total</span><span>' + peso(totalSel()) + '</span></p>';
+  $('#entrega').innerHTML = 'Entrega estimada: <b>' + textoEntrega() + '</b>';
+}
+const totalSel = () => carrito.filter(i => i.sel).reduce((s, i) => s + unitario(prod(i.pid), i.cant) * i.cant, 0);
+
+/* ===== 7. PEDIDO POR WHATSAPP ===== */
+
+function archivoBase64(archivo) {
+  return new Promise(function(resolve, reject) {
+    const lector = new FileReader();
+
+    lector.onload = function() {
+      const resultado = lector.result;
+      const base64 = resultado.split(',')[1];
+
+      resolve({
+        nombre: archivo.name,
+        tipo: archivo.type,
+        tamano: archivo.size,
+        base64: base64
+      });
+    };
+
+    lector.onerror = function() {
+      reject(new Error('No se pudo leer el comprobante.'));
+    };
+
+    lector.readAsDataURL(archivo);
+  });
+}
+
+function enviarDatosAppsScript(datos) {
+  return new Promise(function(resolve, reject) {
+    const iframe = document.createElement('iframe');
+    const nombreIframe = 'buho_envio_' + Date.now();
+
+    iframe.name = nombreIframe;
+    iframe.style.display = 'none';
+
+    document.body.appendChild(iframe);
+
+    const formulario = document.createElement('form');
+
+    formulario.method = 'POST';
+    formulario.action = URL_DATOS;
+    formulario.target = nombreIframe;
+    formulario.style.display = 'none';
+
+    const campo = document.createElement('input');
+
+    campo.type = 'hidden';
+    campo.name = 'datos';
+    campo.value = JSON.stringify(datos);
+
+    formulario.appendChild(campo);
+    document.body.appendChild(formulario);
+
+    let enviado = false;
+
+    iframe.addEventListener('load', function() {
+      if (!enviado) return;
+
+      formulario.remove();
+
+      setTimeout(function() {
+        iframe.remove();
+      }, 1000);
+
+      resolve(true);
+    });
+
+    try {
+      formulario.submit();
+      enviado = true;
+    } catch (error) {
+      formulario.remove();
+      iframe.remove();
+      reject(error);
+    }
+  });
+}
+
+function consultarPedido(idSolicitud) {
+  return new Promise(function(resolve, reject) {
+    const nombreCallback = 'buhoConsulta_' + Date.now() +
+      '_' + Math.floor(Math.random() * 10000);
+
+    const script = document.createElement('script');
+
+    const parametros = new URLSearchParams({
+      accion: 'consultarPedido',
+      id_solicitud: idSolicitud,
+      prefix: nombreCallback,
+      t: Date.now()
+    });
+
+    const tiempoLimite = setTimeout(function() {
+      delete window[nombreCallback];
+      script.remove();
+      reject(new Error('No se pudo consultar el pedido.'));
+    }, 10000);
+
+    window[nombreCallback] = function(respuesta) {
+      clearTimeout(tiempoLimite);
+      delete window[nombreCallback];
+      script.remove();
+      resolve(respuesta);
+    };
+
+    script.onerror = function() {
+      clearTimeout(tiempoLimite);
+      delete window[nombreCallback];
+      script.remove();
+      reject(new Error('Error al consultar Apps Script.'));
+    };
+
+    script.src = URL_DATOS + '?' + parametros.toString();
+    document.head.appendChild(script);
+  });
+}
+
+
+async function enviar(){
+  const sel = carrito.filter(i => i.sel);
+  const nombre = $('#nombre').value.trim();
+  const telefono = $('#telefono').value.trim();
+  const comprobante = $('#comprobante').files[0];
+  const barrio = $('#barrio').value;
+  const dir = $('#dir').value.trim();
+
+  const error = $('#error');
+  const ok = $('#ok');
+
+  error.innerHTML = '';
+  ok.style.display = 'none';
+
+  let err = '';
+
+  if(!sel.length) err = 'Elegí al menos un producto para el pedido.';
+  else if(!nombre) err = 'Ingresá tu nombre.';
+  else if(!telefono) err = 'Ingresá tu número de teléfono.';
+  else if(!/^[0-9+\s()-]{8,20}$/.test(telefono)) err = 'Ingresá un número de teléfono válido.';
+  else if(!barrio) err = 'Elegí tu barrio.';
+  else if(barrio === '_otro') err = 'Por ahora entregamos dentro de Circunvalación. Si tu barrio no figura, <a href="https://wa.me/' + CONFIG.whatsapp + '" target="_blank">escribinos por WhatsApp</a>.';
+  else if(!dir) err = 'Ingresá tu dirección.';
+  else if(!comprobante) err = 'Adjuntá el comprobante de transferencia.';
+  else if(comprobante.size > 10 * 1024 * 1024) err = 'El comprobante no puede superar los 10 MB.';
+  else if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(comprobante.type)) err = 'Adjuntá un comprobante en PDF, JPG, PNG o WEBP.';
+
+  if(err){
+    error.innerHTML = err;
+    return;
+  }
+
+  const boton = document.querySelector('#panel .btn');
+
+let intervaloCarga;
+
+if(boton){
+  const mensajesCarga = [
+    'Registrando pedido...',
+    'Cargando datos...',
+    'Guardando comprobante...',
+    'Verificando pedido...'
+  ];
+
+  let indiceMensaje = 0;
+
+  boton.disabled = true;
+  boton.classList.add('cargando');
+  boton.textContent = mensajesCarga[0];
+
+  intervaloCarga = setInterval(function(){
+    indiceMensaje = (indiceMensaje + 1) % mensajesCarga.length;
+    boton.textContent = mensajesCarga[indiceMensaje];
+  }, 2500);
+}
+
+  try {
+    // Preparar comprobante
+    const archivo = await archivoBase64(comprobante);
+
+    // Generar identificador único
+    const idSolicitud = 'SOL-' + Date.now() + '-' +
+      Math.floor(Math.random() * 1000000);
+
+    // Preparar productos
+    const productos = sel.map(function(i){
+      const p = prod(i.pid);
+      const u = unitario(p, i.cant);
+
+      return {
+        id: i.pid,
+        nombre: p.nombre,
+        cantidad: i.cant,
+        precio_unitario: u,
+        subtotal: u * i.cant,
+        detalle: detalle(i),
+        color: i.color,
+        opcion: i.opcion,
+        diseno_personalizado: !!i.dis
+      };
+    });
+
+    const datos = {
+  accion: 'crearPedido',
+  id_solicitud: idSolicitud,
+  nombre: nombre,
+  telefono: telefono,
+  barrio: barrio,
+  direccion: dir,
+  dia_entrega: $('#dia').value,
+  accion: 'crearPedido',
+  id_solicitud: idSolicitud,
+  prueba: true,
+      nombre: nombre,
+      telefono: telefono,
+      barrio: barrio,
+      direccion: dir,
+      dia_entrega: $('#dia').value,
+      productos: productos,
+      
+personalizaciones: sel
+  .filter(function(i) {
+    return i.dis && i.personalizacion &&
+      i.personalizacion.diseno2D &&
+      i.personalizacion.vistaPrevia;
+  })
+  .map(function(i) {
+    const producto = prod(i.pid);
+
+    return {
+      id: i.id,
+      producto_id: i.pid,
+      nombre_producto: producto.nombre,
+      cantidad: i.cant,
+      color: i.color,
+
+      diseno2D: {
+        nombre: 'Diseno-2D-' + i.id + '.jpg',
+        tipo: i.personalizacion.diseno2D.split(';')[0].split(':')[1],
+        base64: i.personalizacion.diseno2D.split(',')[1]
+      },
+
+      vistaPrevia: {
+        nombre: 'Vista-previa-' + i.id + '.jpg',
+        tipo: i.personalizacion.vistaPrevia.split(';')[0].split(':')[1],
+        base64: i.personalizacion.vistaPrevia.split(',')[1]
+      }
+    };
+  }),
+
+      total: totalSel(),
+      comprobante: archivo
+    };
+
+    // Enviar a Apps Script
+    await enviarDatosAppsScript(datos);
+
+    // Consultar hasta encontrar el pedido
+    let respuesta = null;
+
+    for(let intento = 0; intento < 15; intento++){
+      await new Promise(function(resolve){
+        setTimeout(resolve, 2000);
+      });
+
+      respuesta = await consultarPedido(idSolicitud);
+
+if(respuesta && respuesta.error){
+  throw new Error(respuesta.error);
+}
+
+if(respuesta && respuesta.encontrado){
+  break;
+}
+    }
+
+    if(!respuesta || !respuesta.encontrado){
+      throw new Error(
+        'No pudimos confirmar el registro. No vuelvas a enviar el pedido todavía. Contactanos para verificarlo.'
+      );
+    }
+
+    // Pedido confirmado en Sheets
+    const lineas = productos.map(function(p, n){
+      return (n + 1) + ') ' + p.nombre +
+        (p.detalle ? ' - ' + p.detalle : '') +
+        ' - x' + p.cantidad +
+        ' - ' + peso(p.precio_unitario) + ' c/u';
+    });
+
+    const msg =
+      '*NUEVO PEDIDO - Búho 3D*' +
+      '\nPedido: ' + respuesta.id_pedido +
+      '\nNombre: ' + nombre +
+      '\nTeléfono: ' + telefono +
+      '\nBarrio: ' + barrio +
+      '\nDirección: ' + dir +
+      ($('#dia').value ? '\nDía preferido: ' + $('#dia').value : '') +
+      '\n\n*Productos:*\n' + lineas.join('\n') +
+      '\n\n*Total: ' + peso(totalSel()) + '*' +
+      '\nEntrega estimada: ' + textoEntrega();
+
+    const url = 'https://wa.me/' + CONFIG.whatsapp +
+      '?text=' + encodeURIComponent(msg);
+
+    ok.style.display = 'block';
+    ok.innerHTML =
+      '<b>¡Pedido registrado!</b><br>' +
+      'Tu número de pedido es <b>' + respuesta.id_pedido + '</b>.<br>' +
+      'El comprobante quedó recibido y el pago está pendiente de verificación.<br>' +
+      '<a href="' + url + '" target="_blank">Continuar por WhatsApp</a>';
+
+  } catch(e) {
+    error.textContent = e.message ||
+      'Ocurrió un error al registrar el pedido.';
+
+  } finally {
+     clearInterval(intervaloCarga);
+
+  if(boton){
+    boton.disabled = false;
+    boton.classList.remove('cargando');
+    boton.textContent = 'Continuar con el pedido';
+  }
+}
+}
+
+
+/* ===== 8. DATOS DESDE LA PLANILLA =====
+   Si URL_DATOS tiene la dirección de tu script, el sitio reemplaza productos, precios, descuentos, barrios,
+   colores y ajustes por lo que esté en la planilla. Si algo falla, queda lo que está escrito arriba en este archivo. */
+const si = v => String(v).trim().toUpperCase() === 'SI';
+function fotoUrl(l){
+  l = String(l || '').trim();
+  const m = l.match(/[-\w]{25,}/);
+
+  return l.includes('drive.google.com') && m
+    ? 'https://drive.google.com/thumbnail?id=' + m[0] + '&sz=w1000'
+    : l;
+}
+function cambiarFotoProducto(boton, direccion) {
+  const galeria = boton.closest('.galeria-producto');
+  if (!galeria) return;
+
+  const imagenes = galeria.querySelectorAll('.galeria-miniatura');
+  if (!imagenes.length) return;
+
+  let indice = Number(galeria.dataset.indice || 0);
+  indice = (indice + direccion + imagenes.length) % imagenes.length;
+
+  seleccionarFotoProducto(imagenes[indice], indice);
+}
+
+function seleccionarFotoProducto(boton, indice) {
+  const galeria = boton.closest('.galeria-producto');
+  if (!galeria) return;
+
+  const miniaturas = galeria.querySelectorAll('.galeria-miniatura');
+  const imagenPrincipal = galeria.querySelector('.galeria-principal img');
+
+  if (!miniaturas.length || !imagenPrincipal) return;
+
+  indice = Math.max(0, Math.min(indice, miniaturas.length - 1));
+
+  imagenPrincipal.src = miniaturas[indice].querySelector('img').src;
+  galeria.dataset.indice = indice;
+
+  miniaturas.forEach((miniatura, i) => {
+    miniatura.classList.toggle('activa', i === indice);
+  });
+}
+function aplicarDatos(d){
+  try {
+    const cfg = {}; (d.Config || []).forEach(r => cfg[r.clave] = r.valor);
+    console.log('CONFIG RECIBIDA DE SHEETS:', d.Config);
+console.log('HOJAS RECIBIDAS:', Object.keys(d));
+console.log('MODELOS 3D RECIBIDOS:', d.Modelos3D);
+console.log('PIEZAS 3D RECIBIDAS:', d.Piezas3D);
+console.log('VISTAS 3D RECIBIDAS:', d.Vistas3D);
+console.log('MATERIALES 3D RECIBIDOS:', d.Materiales3D);
+    const lista = k => String(cfg[k] === undefined ? '' : cfg[k]).split(',').map(x => x.trim()).filter(Boolean);
+if(cfg.whatsapp) CONFIG.whatsapp = String(cfg.whatsapp).replace(/\D/g, '');
+console.log('VALOR WHATSAPP:', cfg.whatsapp);
+console.log('WhatsApp cargado desde Sheets:', CONFIG.whatsapp);   
+    // Nombre y logo de la marca desde Google Sheets
+    const nombre = String(cfg.nombreMarca ?? '');
+    const logo = cfg.logoUrl ? fotoUrl(cfg.logoUrl) : '';
+
+    const imgLogo = document.getElementById('logoMarca');
+    const textoLogo = document.getElementById('nombreMarca');
+
+    if (imgLogo) {
+      imgLogo.src = logo;
+      imgLogo.style.display = logo ? 'block' : 'none';
+    }
+
+    if (textoLogo) {
+      textoLogo.textContent = nombre;
+    } ['carruselSegundos','diasHabilesMin','diasHabilesMax','maxSlider'].forEach(k => { if(Number(cfg[k])) CONFIG[k] = Number(cfg[k]); });
+    if(lista('diasEntrega').length) CONFIG.diasEntrega = lista('diasEntrega').map(Number);
+    if(cfg.feriados !== undefined) CONFIG.feriados = lista('feriados').map(x => x.slice(0, 10));
+    if((d.Barrios || []).length) CONFIG.barrios = d.Barrios.map(r => r.barrio);
+    if((d.Colores || []).length) CONFIG.colores = d.Colores.map(r => ({n: r.nombre, c: r.hex}));
+    CONFIG.Modelos3D = d.Modelos3D || [];
+CONFIG.Piezas3D = d.Piezas3D || [];
+CONFIG.Vistas3D = d.Vistas3D || [];
+CONFIG.Materiales3D = d.Materiales3D || [];
+    const grupo = g => (d.Descuentos || []).filter(r => r.grupo === g).map(r => ({desde: Number(r.desde), pct: Number(r.pct)})).sort((a, b) => a.desde - b.desde);
+    if(grupo('general').length) CONFIG.tramos = grupo('general');
+    const prods = (d.Productos || []).filter(r => si(r.activo)).map(r => ({
+  id: String(r.id),
+  nombre: r.nombre,
+  categoria: String(r.categoria || '').trim(),
+  precio: Number(r.precio) || 0,
+  tipo: r.tipo,
+      minimo: Number(r.minimo) || undefined, maximo: Number(r.maximo) || undefined,
+      descuentos: si(r.descuentos), tramos: r.grupo_desc && r.grupo_desc !== 'general' ? grupo(r.grupo_desc) : undefined,
+colores: si(r.colores), requisitos: r.requisitos,
+descripcion: r.descripcion || '',
+caracteristicas: String(r.caracteristicas || '').split('|').map(x => x.trim()).filter(Boolean),
+texto_boton: r.texto_boton || '',
+fotos: String(r.fotos || '').split(',').map(x => fotoUrl(x.trim())).filter(Boolean),
+foto: fotoUrl(String(r.fotos || '').split(',')[0].trim()),
+      opcion: r.opcion_titulo ? {titulo: r.opcion_titulo, valores: String(r.opcion_valores).split(',').map(x => x.trim())} : undefined
+    }));
+    if(prods.length) PRODUCTOS = prods;
+
+    // ===== CARRUSEL DESDE GOOGLE SHEETS =====
+    const cats = (d.Carrusel || [])
+      .filter(r => si(r.activo))
+      .sort((a, b) => Number(a.orden) - Number(b.orden))
+      .map(r => ({
+        t: r.titulo,
+        s: r.descripcion,
+        foto: fotoUrl(r.foto),
+        a: r.color_a || '#6d28d9',
+        b: r.color_b || '#c08457'
+      }));
+
+    if(cats.length) CATEGORIAS = cats;
+console.log('CATEGOR�AS RECIBIDAS DE SHEETS:', cats);
+console.log('CATEGOR�AS ACTUALES:', CATEGORIAS);
+console.log('FOTO PROCESADA:', cats[0]?.foto);
+
+  } catch(e){ console.warn('No se pudieron leer los datos de la planilla', e); }
+}
+function cargarDatos(fin){   // pide los datos a tu script; si tarda más de 6 segundos o falla, sigue con los del archivo
+  if(!URL_DATOS) return fin();
+  let listo = false; const una = () => { if(!listo){ listo = true; fin(); } };
+  window.buhoDatos = d => { aplicarDatos(d); una(); };
+  const sc = document.createElement('script'); sc.src = URL_DATOS + '?prefix=buhoDatos&t=' + Date.now(); sc.onerror = una;
+  document.head.appendChild(sc); setTimeout(una, 6000);
+}
+
+/* ===== 9. ARRANQUE ===== */
+function iniciar(){
+  $('#barrio').innerHTML = '<option value="">Barrio</option>' + CONFIG.barrios.map(b => '<option>' + b + '</option>').join('') + '<option value="_otro">Mi barrio no est� en la lista</option>';
+  $('#dia').innerHTML = '<option value="">D�a de entrega preferido (opcional)</option>' + CONFIG.diasEntrega.map(d => '<option>' + DIAS[d] + '</option>').join('');
+  history.scrollRestoration = 'manual';
+  window.addEventListener('hashchange', ruta);
+  ruta();
+  pintar();
+  actualizarMenuCategorias();
+}
+
+$('#app').innerHTML = '<p>Cargando�</p>';
+cargarDatos(iniciar);
+
+function toggleMenu() {
+  const header = document.querySelector("header");
+  const boton = document.getElementById("btnMenu");
+
+  const abierto = header.classList.toggle("menu-abierto");
+
+  boton.setAttribute("aria-expanded", abierto);
+  boton.setAttribute(
+    "aria-label",
+    abierto ? "Cerrar menú" : "Abrir menú"
+  );
+}
+
+// Cerrar el menú al seleccionar una sección
+document.querySelectorAll("#navPrincipal a").forEach(enlace => {
+  enlace.addEventListener("click", () => {
+    if (enlace.getAttribute("href") !== "#") {
+      document.querySelector("header")
+        .classList.remove("menu-abierto");
+
+      document.getElementById("btnMenu")
+        .setAttribute("aria-expanded", "false");
+    }
+  });
+});
+
+// Cerrar con Escape
+document.addEventListener("keydown", evento => {
+  if (evento.key === "Escape") {
+    document.querySelector("header")
+      .classList.remove("menu-abierto");
+
+    document.getElementById("btnMenu")
+      .setAttribute("aria-expanded", "false");
+  }
+});
+
+</script>
+<script type="module">
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+window.THREE = THREE;
+window.OrbitControls = OrbitControls;
+window.GLTFLoader = GLTFLoader;
+
+const obtenerMaterialImagen3D = () => window.materialImagen3D || null;
+let texturaDiseno3D = null;
+window.texturaDiseno3D = null;
+
+window.actualizarTextura3D = function () {
+  const diseno = window.BuhoNuevoEditor?.obtenerDiseno();
+
+const material = obtenerMaterialImagen3D();
+
+if (!diseno || !material) {
+    console.log('DIAGNÓSTICO DE CONEXIÓN 3D:', {
+    hayDiseno: !!diseno,
+    hayMaterial: !!materialImagen3D,
+    material: materialImagen3D
+  });
+  return;
+}
+
+  const texturaCanvas = document.createElement('canvas');
+  texturaCanvas.width = 1024;
+  texturaCanvas.height = 1024;
+
+  const ctx = texturaCanvas.getContext('2d');
+
+  const uMin = 0.169321209192276;
+  const uMax = 0.8483568429946899;
+  const vMin = 0.00030541419982910156;
+  const vMax = 0.9984928965568542;
+
+  const areaX = uMin * 1024;
+  const areaY = vMin * 1024;
+  const areaW = (uMax - uMin) * 1024;
+  const areaH = (vMax - vMin) * 1024;
+
+  const escala = Math.min(
+    areaW / diseno.width,
+    areaH / diseno.height
+  );
+
+  const ancho = diseno.width * escala;
+  const alto = diseno.height * escala;
+
+  ctx.drawImage(
+    diseno,
+    areaX + (areaW - ancho) / 2,
+    areaY + (areaH - alto) / 2,
+    ancho,
+    alto
+  );
+
+  if (texturaDiseno3D) {
+    texturaDiseno3D.dispose();
+  }
+
+  texturaDiseno3D = new THREE.CanvasTexture(texturaCanvas);
+  window.texturaDiseno3D = texturaDiseno3D;
+  texturaDiseno3D.flipY = false;
+  texturaDiseno3D.colorSpace = THREE.SRGBColorSpace;
+  texturaDiseno3D.needsUpdate = true;
+
+  material.map = texturaDiseno3D;
+material.transparent = true;
+material.needsUpdate = true;
+
+  console.log('Textura 3D actualizada correctamente.');
+};
+  window.THREE = THREE;
+  window.OrbitControls = OrbitControls;
+  window.GLTFLoader = GLTFLoader;
+
+  console.log('Librerías 3D cargadas correctamente');
+</script>
+
+
+</body>
+</html>
